@@ -1,6 +1,6 @@
 # Fotoår – photos-wrapped
 
-**Spotify Wrapped, fast för din kamerarulle.** Fotoår går igenom årets bilder på din Mac, hittar ögonblicken som betydde något och låter dig berätta året med dina egna bilder. Inga fun facts om att du är en söndagsfotograf: det handlar om minnena du faktiskt vill prata om.
+**Spotify Wrapped, fast för din kamerarulle.** Fotoår går igenom årets bilder på din Mac, hittar ögonblicken som betydde något och låter dig välja vilka som ska med. Resultatet är minnena du vill prata om, berättade med dina egna bilder.
 
 <p align="center">
   <img src="docs/1-ogonblick.png" width="23%" alt="Välj årets ögonblick, månad för månad">
