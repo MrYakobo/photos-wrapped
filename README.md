@@ -1,6 +1,20 @@
 # Fotoår – photos-wrapped
 
-En Wrapped för kamerarullen. Läser Photos-biblioteket på Macen, låter dig välja årets ögonblick och bilder, och visar resultatet som kort att trycka sig igenom. Allt körs lokalt: servern lyssnar bara på den här datorn och inga bilder skickas någonstans.
+**Spotify Wrapped, fast för din kamerarulle.** Fotoår går igenom årets bilder på din Mac, hittar ögonblicken som betydde något och låter dig berätta året med dina egna bilder. Inga fun facts om att du är en söndagsfotograf: det handlar om minnena du faktiskt vill prata om.
+
+<p align="center">
+  <img src="docs/1-ogonblick.png" width="23%" alt="Välj årets ögonblick, månad för månad">
+  <img src="docs/2-bilder.png" width="23%" alt="Välj bilder i varje ögonblick">
+  <img src="docs/4-kapitel.png" width="23%" alt="Ett kapitel per månad i din Wrapped">
+  <img src="docs/3-storsta.png" width="23%" alt="Årets största ögonblick">
+</p>
+
+- **Hittar ögonblicken åt dig.** Bilder tagna i ett svep på samma plats blir ett ögonblick, och Apples egen kvalitetspoäng föreslår de bästa.
+- **Du har sista ordet.** Se hela året utzoomat, ta med eller ta bort ögonblick, och välj exakt vilka bilder som får vara med. Ingen bild där du blundar.
+- **En Wrapped att visa upp.** Årets största ögonblick, ett kapitel per månad, personerna du var med och resan längst hemifrån. Statistiken får plats på en enda slide.
+- **Allt stannar på din Mac.** Servern lyssnar bara lokalt och läser Photos-biblioteket direkt. Inget laddas upp, inget konto behövs.
+
+<sub>Skärmdumparna visar exempeldata (`fotoar --demo`).</sub>
 
 ## Kör
 
