@@ -14,6 +14,7 @@ from .library import LibraryError, load_photos
 from .server import App, serve
 from .store import SelectionStore
 from .thumbs import Thumbs
+from .videos import Videos
 
 HOME = os.path.expanduser("~/.fotoar")
 
@@ -56,7 +57,8 @@ def main() -> None:
     print(f"{len(lib.photos)} bilder och videor, {lib.screenshots} skärmdumpar.")
 
     store = SelectionStore(None if a.demo else os.path.join(HOME, f"urval-{a.year}.json"))
-    app = App(lib, Thumbs(os.path.join(HOME, "cache"), demo=a.demo), store)
+    app = App(lib, Thumbs(os.path.join(HOME, "cache"), demo=a.demo), store,
+              Videos(os.path.join(HOME, "video"), demo=a.demo))
     srv = serve(app, a.port)
     if not srv:
         sys.exit("Hittade ingen ledig port.")

@@ -33,6 +33,7 @@ def load_demo(year: int, seed: int = 7) -> Library:
                 start = dt.datetime(day.year, day.month, day.day, hour, rnd.randint(0, 59))
                 place = trip or ("Kungsbacka" if rnd.random() < 0.7 else "Göteborg")
                 base = SPOTS[place]
+                act = [rnd.choice(["Dinner", "Celebration", "Hiking", "Lunch"])] if rnd.random() < 0.4 else []
                 for k in range(max(1, n // 2)):
                     t = start + dt.timedelta(minutes=k * rnd.choice([0, 0, 1, 2, 5]))
                     video = rnd.random() < 0.07
@@ -51,6 +52,10 @@ def load_demo(year: int, seed: int = 7) -> Library:
                         people=rnd.sample(PEOPLE, rnd.choice([0, 0, 1, 1, 2])),
                         labels=[rnd.choice(labels)],
                         place=place if has_loc else "",
+                        holidays=["Christmas Eve"] if (day.month, day.day) == (12, 24) else [],
+                        activities=act,
+                        venues=["Almedalen"] if place == "Visby" and has_loc else [],
+                        water=["Baltic Sea"] if place == "Visby" else [],
                     ))
         day += dt.timedelta(days=1)
     photos.sort(key=lambda p: p.t)

@@ -2,7 +2,9 @@
 
 API:
   GET  /api/library          alla bilder för året (utan själva bilderna)
-  GET  /api/thumb/<id>?s=240 en miniatyr, 240 eller 720 px
+  GET  /api/thumb/<id>?s=240 en miniatyr, 240 eller 720 px (för video: en stillbild)
+  GET  /api/video/<id>       videon, med stöd för Range (hämtas från iCloud vid behov)
+  POST /api/video/<id>       börja hämta videon i bakgrunden
   GET  /api/selection        sparat urval, eller null
   PUT  /api/selection        spara urval
 Allt annat serveras från den byggda React-appen i web/.
@@ -12,6 +14,7 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Optional
 from urllib.parse import parse_qs, urlparse
@@ -19,16 +22,18 @@ from urllib.parse import parse_qs, urlparse
 from .library import Library
 from .store import SelectionStore
 from .thumbs import Thumbs
+from .videos import VideoError, Videos
 
 WEB = os.path.join(os.path.dirname(__file__), "web")
 ALLOWED_HOSTS = ("localhost", "127.0.0.1")
 
 
 class App:
-    def __init__(self, lib: Library, thumbs: Thumbs, store: SelectionStore, web_dir: str = WEB):
+    def __init__(self, lib: Library, thumbs: Thumbs, store: SelectionStore, videos: Optional[Videos] = None, web_dir: str = WEB):
         self.lib = lib
         self.photos = lib.by_id()
         self.thumbs = thumbs
+        self.videos = videos
         self.store = store
         self.web = os.path.realpath(web_dir)
         self.library_json = json.dumps(lib.to_json(), ensure_ascii=False).encode()
@@ -70,7 +75,7 @@ def make_handler(app: App):
                 return self._json(200, app.store.load())
             if path.startswith("/api/thumb/"):
                 photo = app.photos.get(path[len("/api/thumb/"):])
-                if not photo or photo.video:
+                if not photo:
                     return self._send(404, b"Not found", "text/plain")
                 try:
                     size = int(parse_qs(url.query).get("s", ["240"])[0])
@@ -80,9 +85,69 @@ def make_handler(app: App):
                 if not res:
                     return self._send(404, b"No thumbnail", "text/plain")
                 return self._send(200, res[0], res[1], "private, max-age=604800")
+            if path.startswith("/api/video/"):
+                return self._video(path[len("/api/video/"):])
             if path.startswith("/api/"):
                 return self._send(404, b"Not found", "text/plain")
             return self._static(path)
+
+        def do_POST(self):
+            path = urlparse(self.path).path
+            if not self._host_ok() or not path.startswith("/api/video/"):
+                return self._send(404, b"Not found", "text/plain")
+            photo = app.photos.get(path[len("/api/video/"):])
+            if not photo or not photo.video or not app.videos:
+                return self._send(404, b"Not found", "text/plain")
+            app.videos.prefetch(photo)
+            self._json(202, {"ok": True})
+
+        def _video(self, pid: str):
+            photo = app.photos.get(pid)
+            if not photo or not photo.video or not app.videos:
+                return self._send(404, b"Not found", "text/plain")
+            try:
+                full = app.videos.get(photo)
+            except VideoError as e:
+                return self._json(503, {"error": str(e)})
+            # .mov är samma behållare som .mp4; som video/mp4 spelar även Chrome upp den.
+            ctype = "video/mp4" if full.lower().endswith((".mov", ".mp4", ".m4v")) else (mimetypes.guess_type(full)[0] or "application/octet-stream")
+            size = os.path.getsize(full)
+            start, end = 0, size - 1
+            m = re.match(r"bytes=(\d*)-(\d*)$", self.headers.get("Range") or "")
+            if m and (m.group(1) or m.group(2)):
+                if m.group(1):
+                    start = int(m.group(1))
+                    end = min(int(m.group(2)), size - 1) if m.group(2) else size - 1
+                else:  # de sista N byten
+                    start = max(0, size - int(m.group(2)))
+                if start > end or start >= size:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.end_headers()
+                    return
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            else:
+                self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(end - start + 1))
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Cache-Control", "private, max-age=604800")
+            self.end_headers()
+            if self.command == "HEAD":
+                return
+            with open(full, "rb") as f:
+                f.seek(start)
+                left = end - start + 1
+                try:
+                    while left > 0:
+                        chunk = f.read(min(1 << 20, left))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        left -= len(chunk)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass  # webbläsaren hoppade i videon och avbröt
 
         def do_PUT(self):
             if not self._host_ok() or urlparse(self.path).path != "/api/selection":

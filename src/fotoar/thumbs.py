@@ -1,10 +1,12 @@
 """Miniatyrer: görs vid behov med macOS egna sips och sparas i en cache."""
 from __future__ import annotations
 
+import glob
 import hashlib
 import os
 import shutil
 import subprocess
+import tempfile
 import threading
 from collections import defaultdict
 from typing import Optional, Tuple
@@ -37,16 +39,33 @@ class Thumbs:
                 src = photo.src() if photo.src else None
                 if not src or not self.has_sips:
                     return None
-                tmp = out + ".tmp.jpg"
-                r = subprocess.run(
-                    ["sips", "-s", "format", "jpeg", "-s", "formatOptions", "72", "-Z", str(size), src, "--out", tmp],
-                    capture_output=True,
-                )
-                if r.returncode or not os.path.exists(tmp):
+                if not self._render(src, size, out):
                     return None
-                os.replace(tmp, out)
         with open(out, "rb") as f:
             return f.read(), "image/jpeg"
+
+
+    def _render(self, src: str, size: int, out: str) -> bool:
+        tmp = out + ".tmp.jpg"
+        if self._sips(src, size, tmp):
+            os.replace(tmp, out)
+            return True
+        # En videofil: låt Quick Look ta en bild ur den och gör sedan jpeg av den.
+        with tempfile.TemporaryDirectory(prefix="fotoar-") as d:
+            subprocess.run(["qlmanage", "-t", "-s", str(size), "-o", d, src], capture_output=True)
+            png = next(iter(glob.glob(os.path.join(d, "*.png"))), None)
+            if png and self._sips(png, size, tmp):
+                os.replace(tmp, out)
+                return True
+        return False
+
+    @staticmethod
+    def _sips(src: str, size: int, dest: str) -> bool:
+        r = subprocess.run(
+            ["sips", "-s", "format", "jpeg", "-s", "formatOptions", "72", "-Z", str(size), src, "--out", dest],
+            capture_output=True,
+        )
+        return r.returncode == 0 and os.path.exists(dest)
 
 
 def demo_svg(p: Photo) -> str:

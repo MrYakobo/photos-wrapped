@@ -23,12 +23,20 @@ class Photo:
     people: list[str] = field(default_factory=list)
     labels: list[str] = field(default_factory=list)
     place: str = ""
+    # Ur Photos sökindex: högtid, aktivitet, namngiven plats och vatten (på engelska).
+    holidays: list[str] = field(default_factory=list)
+    activities: list[str] = field(default_factory=list)
+    venues: list[str] = field(default_factory=list)
+    water: list[str] = field(default_factory=list)
     # Varifrån en miniatyr kan göras. Skickas inte till webbläsaren.
     src: Optional[Callable[[], Optional[str]]] = field(default=None, repr=False, compare=False)
+    # Videons originalfil, om den finns på Macen. Skickas inte heller.
+    orig: Optional[Callable[[], Optional[str]]] = field(default=None, repr=False, compare=False)
 
     def to_json(self) -> dict:
         d = asdict(self)
         d.pop("src", None)
+        d.pop("orig", None)
         for k in ("lat", "lon"):
             if d[k] is not None:
                 d[k] = round(d[k], 5)
@@ -78,6 +86,26 @@ def _city(p) -> str:
     return _clean(c[0] if c else (_get(lambda: pl.name, "") or "").split(",")[0])
 
 
+def _search(p, attr: str) -> list[str]:
+    """Ett fält ur Photos sökindex, utan dubbletter."""
+    v = _get(lambda: getattr(p.search_info, attr), [])
+    vals = [v] if isinstance(v, str) else list(v)
+    return list(dict.fromkeys(_clean(x) for x in vals if x))[:4]
+
+
+# Photos namnger ofta närmaste ställe på kartan, som en paketbox eller en butik.
+# Bara platser av de här typerna är värda att bli rubrik på ett ögonblick.
+_VENUE_TYPES = {
+    "Travel and Leisure", "Dining", "Restaurant", "Arts & Entertainment", "Music Venue",
+    "Park", "Beach", "Stadium", "Museum", "Zoo", "Aquarium",
+}
+
+
+def _venues(p) -> list[str]:
+    types = set(_get(lambda: p.search_info.venue_types, []) or [])
+    return _search(p, "venues") if types & _VENUE_TYPES else []
+
+
 def _source(p) -> Callable[[], Optional[str]]:
     import os
 
@@ -87,6 +115,18 @@ def _source(p) -> Callable[[], Optional[str]]:
                 return d
         path = _get(lambda: p.path)
         return path if path and os.path.exists(path) else None
+
+    return find
+
+
+def _original(p) -> Callable[[], Optional[str]]:
+    import os
+
+    def find() -> Optional[str]:
+        for path in (_get(lambda: p.path_edited), _get(lambda: p.path)):
+            if path and os.path.exists(path):
+                return path
+        return None
 
     return find
 
@@ -124,6 +164,11 @@ def load_photos(year: int) -> Library:
             people=[_clean(n) for n in _get(lambda: p.persons, []) if n and n != "_UNKNOWN_"],
             labels=[_clean(n) for n in _get(lambda: p.labels, [])][:6],
             place=_city(p),
+            holidays=_search(p, "holidays"),
+            activities=_search(p, "activities"),
+            venues=_venues(p),
+            water=_search(p, "bodies_of_water"),
             src=_source(p),
+            orig=_original(p) if p.ismovie else None,
         ))
     return Library(year=year, photos=photos, screenshots=shots, source="photos")
