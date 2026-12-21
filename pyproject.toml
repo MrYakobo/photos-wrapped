@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "fotoar"
 version = "0.2.0"
 description = "Wrapped för kamerarullen, direkt från Photos-biblioteket på Macen"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = ["osxphotos>=0.68; sys_platform == 'darwin'"]
 
 [project.scripts]
