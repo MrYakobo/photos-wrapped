@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fotoar"
+version = "0.2.0"
+description = "Wrapped för kamerarullen, direkt från Photos-biblioteket på Macen"
+requires-python = ">=3.9"
+dependencies = ["osxphotos>=0.68; sys_platform == 'darwin'"]
+
+[project.scripts]
+fotoar = "fotoar.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+fotoar = ["web/*", "web/assets/*"]

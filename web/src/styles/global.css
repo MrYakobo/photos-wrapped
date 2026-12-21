@@ -1,0 +1,37 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff6e8, #14110f);
+  --ink: light-dark(#14110f, #fff6e8);
+  --mute: light-dark(#6b6159, #b3a99e);
+  --line: light-dark(#e8dccb, #2e2824);
+  --card: light-dark(#ffffff, #1f1a17);
+  --ac: #ff5a36;
+  --on: #1d2bd6;
+  --head: Unbounded, system-ui, sans-serif;
+  --body: "Inter Tight", system-ui, sans-serif;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--body); -webkit-font-smoothing: antialiased; }
+h1, h2, h3 { font-family: var(--head); font-weight: 800; line-height: 1.08; margin: 0; }
+button { font: inherit; color: inherit; }
+img { display: block; }
+code { background: var(--line); padding: 2px 6px; border-radius: 5px; }
+:focus-visible { outline: 3px solid var(--ac); outline-offset: 2px; }
+
+.btn { border: 0; border-radius: 999px; padding: 12px 20px; min-height: 46px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.btn.sm { min-height: 40px; padding: 8px 16px; font-size: 15px; }
+.btn.pri { background: var(--ink); color: var(--bg); }
+.btn.ghost { background: transparent; box-shadow: inset 0 0 0 2px var(--ink); }
+.btn:disabled { opacity: .35; cursor: default; }
+.link { background: none; border: 0; padding: 8px 0; color: var(--mute); text-decoration: underline; cursor: pointer; min-height: 40px; }
+
+.thumb { width: 100%; height: 100%; object-fit: cover; background: var(--line); }
+.thumb-empty { display: block; }
+
+.center { min-height: 100dvh; display: grid; place-content: center; text-align: center; gap: 14px; padding: 24px; }
+.spinner { width: 42px; height: 42px; margin: 0 auto; border-radius: 50%; border: 4px solid var(--line); border-top-color: var(--ac); animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.demo-flag { position: fixed; z-index: 50; left: 10px; bottom: calc(84px + var(--safe-b)); margin: 0; font-size: 13px; background: var(--ink); color: var(--bg); padding: 3px 10px; border-radius: 99px; opacity: .75; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
