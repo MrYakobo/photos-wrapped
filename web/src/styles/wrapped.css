@@ -42,3 +42,13 @@
 .wr .prev { left: 14px; }
 .wr .next { right: 14px; }
 .wr .nav:disabled { opacity: .3; }
+
+/* Stilla kapitel: mindre, lugnare och långsammare. */
+.card .chapter-title { margin: 0 0 16px; }
+.card.quiet .k { opacity: .65; letter-spacing: .02em; }
+.card.quiet h2 { font-family: var(--body); font-weight: 600; font-size: clamp(26px, 6vw, 38px); letter-spacing: -.01em; }
+.card.quiet .hero { box-shadow: none; filter: saturate(.85); }
+.card.quiet .gal .thumb { filter: saturate(.85); }
+.card.quiet .caps { font-size: 16px; opacity: .85; }
+.card.quiet .caps b { font-family: var(--body); font-weight: 700; }
+.card.quiet .in > * { transition-duration: 1.2s; }

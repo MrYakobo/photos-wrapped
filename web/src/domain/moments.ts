@@ -1,14 +1,15 @@
 import { hasLoc, km } from "./geo";
+import { guessLabel, momentHoliday } from "./labels";
 import type { LatLon, Moment, Photo } from "./types";
 
 const GAP_MS = 2 * 3600_000; // nytt ögonblick efter två timmar utan bilder
 const MOVE_KM = 5; // ... eller om man förflyttat sig
 
-/** Delar upp årets stillbilder i ögonblick. */
+/** Delar upp årets bilder och videor i ögonblick. */
 export function buildMoments(photos: Photo[], home: LatLon | null): Moment[] {
-  const stills = photos.filter((p) => !p.video).sort((a, b) => a.date.getTime() - b.date.getTime());
+  const sorted = [...photos].sort((a, b) => a.date.getTime() - b.date.getTime());
   const groups: Photo[][] = [];
-  for (const p of stills) {
+  for (const p of sorted) {
     const g = groups[groups.length - 1];
     const last = g?.[g.length - 1];
     const moved = last && hasLoc(p) && hasLoc(last) && km(p, last) > MOVE_KM;
@@ -21,12 +22,15 @@ export function buildMoments(photos: Photo[], home: LatLon | null): Moment[] {
 function toMoment(photos: Photo[], home: LatLon | null): Moment {
   const located = photos.find(hasLoc);
   const dist = home && located && hasLoc(located) ? km(home, located) : 0;
-  const best = photos.reduce((a, b) => (b.score > a.score ? b : a));
+  // Omslaget är helst en stillbild: stillbilder ur videor blir ofta suddiga.
+  const stills = photos.filter((p) => !p.video);
+  const best = (stills.length ? stills : photos).reduce((a, b) => (b.score > a.score ? b : a));
   const top = [...photos].sort((a, b) => b.score - a.score).slice(0, 3);
   const quality = top.reduce((s, p) => s + p.score, 0) / top.length;
   const favs = photos.filter((p) => p.fav).length;
   return {
-    id: photos[0].id,
+    // Första stillbildens id, så att urval sparade innan videor kom med håller.
+    id: (stills[0] ?? photos[0]).id,
     photos,
     start: photos[0].date,
     end: photos[photos.length - 1].date,
@@ -34,6 +38,8 @@ function toMoment(photos: Photo[], home: LatLon | null): Moment {
     place: mostCommon(photos.map((p) => p.place).filter(Boolean)) ?? "",
     km: dist,
     best,
+    label: guessLabel(photos),
+    holiday: momentHoliday(photos),
     score: Math.sqrt(photos.length) * (1 + Math.min(dist, 600) / 150) + favs * 2 + quality * 2,
   };
 }
@@ -66,6 +72,7 @@ function mostCommon(xs: string[]): string | undefined {
 
 export function describe(m: Moment): string {
   const n = `${m.photos.length} ${m.photos.length === 1 ? "bild" : "bilder"}`;
-  if (m.km > 50) return `${n}, ${Math.round(m.km).toLocaleString("sv-SE")} km hemifrån`;
-  return m.place ? `${n} i ${m.place}` : n;
+  if (m.label) return `${m.label}, ${n}`;
+  if (m.place) return `${n} i ${m.place}`;
+  return m.km > 50 ? `${n}, ${Math.round(m.km).toLocaleString("sv-SE")} km hemifrån` : n;
 }

@@ -31,3 +31,10 @@ export function* eachDay(year: number): Generator<Date> {
     yield d;
   }
 }
+
+/** Videolängd: 42 → "0:42", 3725 → "1:02:05". */
+export function fmtDuration(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  return h ? `${h}:${pad(m)}:${pad(r)}` : `${m}:${pad(r)}`;
+}

@@ -13,4 +13,12 @@ export const api = {
       json<{ ok: boolean }>(r),
     ),
   thumb: (id: string, size: 240 | 480 | 720 = 240) => `/api/thumb/${encodeURIComponent(id)}?s=${size}`,
+  video: (id: string) => `/api/video/${encodeURIComponent(id)}`,
+  /** Ber servern hämta videon från iCloud i förväg. */
+  prefetchVideo: (id: string) => fetch(`/api/video/${encodeURIComponent(id)}`, { method: "POST" }).catch(() => undefined),
+  /** Felet bakom en video som inte gick att spela, t.ex. att Terminal saknar åtkomst till Bilder. */
+  videoError: (id: string) =>
+    fetch(`/api/video/${encodeURIComponent(id)}`, { headers: { Range: "bytes=0-0" } })
+      .then(async (r) => (r.ok ? null : ((await r.json().catch(() => null))?.error as string | undefined) ?? `Fel ${r.status}`))
+      .catch(() => "Servern svarar inte"),
 };

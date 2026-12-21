@@ -1,19 +1,21 @@
 import { useEffect, useState } from "react";
 
-export type Route = { view: "overview"; focus?: string } | { view: "pick"; id?: string } | { view: "wrapped" };
+export type Route = { view: "overview"; open?: string } | { view: "wrapped" };
 
-/** Enkel routing på #-delen av adressen: #/, #/valj/<id>, #/wrapped */
+/**
+ * Enkel routing på #-delen av adressen: #/, #/valj/<id> (ögonblick öppet), #/wrapped.
+ * Gamla #/oversikt/<id> öppnar samma ögonblick.
+ */
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
-  if (parts[0] === "valj") return { view: "pick", id: parts[1] };
   if (parts[0] === "wrapped") return { view: "wrapped" };
-  return { view: "overview", focus: parts[0] === "oversikt" ? parts[1] : undefined };
+  if (parts[0] === "valj" || parts[0] === "oversikt") return { view: "overview", open: parts[1] };
+  return { view: "overview" };
 }
 
 export function href(r: Route): string {
-  if (r.view === "pick") return r.id ? `#/valj/${encodeURIComponent(r.id)}` : "#/valj";
   if (r.view === "wrapped") return "#/wrapped";
-  return r.focus ? `#/oversikt/${encodeURIComponent(r.focus)}` : "#/";
+  return r.open ? `#/valj/${encodeURIComponent(r.open)}` : "#/";
 }
 
 export function useRoute(): [Route, (r: Route, replace?: boolean) => void] {

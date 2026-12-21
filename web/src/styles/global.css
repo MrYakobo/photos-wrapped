@@ -26,12 +26,18 @@ code { background: var(--line); padding: 2px 6px; border-radius: 5px; }
 .btn:disabled { opacity: .35; cursor: default; }
 .link { background: none; border: 0; padding: 8px 0; color: var(--mute); text-decoration: underline; cursor: pointer; min-height: 40px; }
 
+/* Rund bock för valt/inte valt, på ögonblick och bilder. */
+.check { position: absolute; top: 7px; right: 7px; width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid #fff; background: rgba(0,0,0,.25); }
+button.check { cursor: pointer; }
+button.check::after { content: ""; position: absolute; inset: -9px; }
+.on .check { background: var(--on) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/16px no-repeat; border-color: var(--on); }
+
 .thumb { width: 100%; height: 100%; object-fit: cover; background: var(--line); }
 .thumb-empty { display: block; }
 
 .center { min-height: 100dvh; display: grid; place-content: center; text-align: center; gap: 14px; padding: 24px; }
 .spinner { width: 42px; height: 42px; margin: 0 auto; border-radius: 50%; border: 4px solid var(--line); border-top-color: var(--ac); animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.demo-flag { position: fixed; z-index: 50; left: 10px; bottom: calc(84px + var(--safe-b)); margin: 0; font-size: 13px; background: var(--ink); color: var(--bg); padding: 3px 10px; border-radius: 99px; opacity: .75; pointer-events: none; }
+.demo-flag { position: fixed; z-index: 50; left: 10px; bottom: calc(10px + var(--safe-b)); margin: 0; font-size: 13px; background: var(--ink); color: var(--bg); padding: 3px 10px; border-radius: 99px; opacity: .75; pointer-events: none; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
