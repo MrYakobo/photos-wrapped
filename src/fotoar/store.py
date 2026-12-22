@@ -38,8 +38,8 @@ class SelectionStore:
 
 def validate(data: dict) -> None:
     """Urvalet ska se ut som {"version": 1, "moments": {momentId: [photoId, ...]},
-    "topics": [{"id", "title", "moments": [momentId, ...], "quiet"}], "dismissed": [nyckel, ...]}.
-    topics och dismissed kan saknas (äldre filer)."""
+    "topics": [{"id", "title", "moments": [momentId, ...]}], "dismissed": [nyckel, ...],
+    "captions": {photoId: text}}. topics, dismissed och captions kan saknas (äldre filer)."""
     if not isinstance(data, dict) or data.get("version") != 1:
         raise ValueError("okänd version")
     moments = data.get("moments")
@@ -53,9 +53,13 @@ def validate(data: dict) -> None:
         raise ValueError("felaktiga ämnen")
     for t in topics:
         if (not isinstance(t, dict) or not isinstance(t.get("id"), str) or not isinstance(t.get("title"), str)
-                or len(t["title"]) > 200 or not isinstance(t.get("quiet"), bool) or not isinstance(t.get("moments"), list)
+                or len(t["title"]) > 200 or not isinstance(t.get("moments"), list)
                 or len(t["moments"]) > 5000 or not all(isinstance(x, str) for x in t["moments"])):
             raise ValueError("felaktigt ämne")
     dismissed = data.get("dismissed", [])
     if not isinstance(dismissed, list) or len(dismissed) > 5000 or not all(isinstance(x, str) for x in dismissed):
         raise ValueError("felaktiga nej")
+    captions = data.get("captions", {})
+    if (not isinstance(captions, dict) or len(captions) > 5000
+            or not all(isinstance(k, str) and isinstance(v, str) and len(v) <= 200 for k, v in captions.items())):
+        raise ValueError("felaktiga texter")

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-export type Route = { view: "overview"; open?: string } | { view: "wrapped" };
+export type Route = { view: "overview"; open?: string } | { view: "chosen" } | { view: "wrapped" };
 
 /**
  * Enkel routing på #-delen av adressen: #/, #/valj/<id> (ögonblick öppet), #/wrapped.
@@ -9,12 +9,14 @@ export type Route = { view: "overview"; open?: string } | { view: "wrapped" };
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
   if (parts[0] === "wrapped") return { view: "wrapped" };
+  if (parts[0] === "valda") return { view: "chosen" };
   if (parts[0] === "valj" || parts[0] === "oversikt") return { view: "overview", open: parts[1] };
   return { view: "overview" };
 }
 
 export function href(r: Route): string {
   if (r.view === "wrapped") return "#/wrapped";
+  if (r.view === "chosen") return "#/valda";
   return r.open ? `#/valj/${encodeURIComponent(r.open)}` : "#/";
 }
 

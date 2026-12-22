@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AlbumButton } from "../components/AlbumButton";
 import { Media, Thumb } from "../components/Thumb";
-import { capitalize, dayKey, fmtDay, fmtLong, fromDayKey, MONTHS, nf } from "../domain/dates";
+import { capitalize, fmtDay, fmtLong, fromDayKey, MONTHS, nf } from "../domain/dates";
 import { describe } from "../domain/moments";
 import { argmax, timeOfDay, type YearStats } from "../domain/stats";
 import { fmtRange } from "../domain/topics";
@@ -27,7 +28,6 @@ interface Card {
   key: string;
   kicker: string;
   body: ReactNode;
-  quiet?: boolean; // stilla kapitel: lugn färg och ton
 }
 
 // Bakgrund, text, accent. Rullar runt mellan korten.
@@ -40,37 +40,45 @@ const PAL = [
   ["#ff7ac2", "#14110f", "#1d2bd6"],
 ];
 
-// Stilla kapitel: mörkt, varmt och dämpat.
-const QUIET = ["#1f2228", "#ece6dc", "#c9b99a"];
 
 const isLeap = (y: number) => new Date(y, 1, 29).getMonth() === 1;
 const spread = <T,>(a: T[], n: number) => (a.length <= n ? a : Array.from({ length: n }, (_, i) => a[Math.floor((i * a.length) / n)]));
 
-/** Ett kapitel: stor bild, några till och dagarna. Används för månader och ämnen. */
-function chapter(inIt: Pick[], quiet: boolean): ReactNode {
+type Captions = Record<string, string>;
+
+/** En bild eller video, med användarens egen text om det finns någon. */
+function Fig({ photo, size, className = "", text, eager }: { photo: Photo; size: 240 | 480 | 720; className?: string; text?: string; eager?: boolean }) {
+  if (!text) return <Media photo={photo} size={size} className={className} eager={eager} />;
+  return (
+    <figure className={`fig ${className}`}>
+      <Media photo={photo} size={size} eager={eager} />
+      <figcaption>{text}</figcaption>
+    </figure>
+  );
+}
+
+/** En slide: stor bild, några till och dagarna. Används för månader och egna slides. */
+function chapter(inIt: Pick[], caps: Captions): ReactNode {
   const photos = inIt.flatMap((p) => p.photos);
   const lead = [...inIt].sort((a, b) => b.m.score - a.m.score)[0];
   const rest = photos.filter((p) => p.id !== lead.photos[0].id);
-  // I ett stilla kapitel visas inte Photos gissade rubriker ("Fest" och liknande), bara dag och ort.
-  const caps = [...new Map(inIt.map((p) => [`${fmtDay(p.m.start)}|${p.m.place}`, { key: p.m.id, day: fmtDay(p.m.start), place: p.m.place, label: quiet ? "" : p.m.label }])).values()];
+  const days = [...new Map(inIt.map((p) => [`${fmtDay(p.m.start)}|${p.m.place}`, { key: p.m.id, day: fmtDay(p.m.start), place: p.m.place, label: p.m.label }])).values()];
   return (
     <>
-      <Media photo={lead.photos[0]} size={720} className="hero" />
-      {rest.length > 0 && <div className={`gal ${rest.length >= 4 ? "g4" : "g3"}`}>{rest.slice(0, rest.length >= 4 ? 4 : 3).map((p) => <Media key={p.id} photo={p} size={240} />)}</div>}
+      <Fig photo={lead.photos[0]} size={720} className="hero" text={caps[lead.photos[0].id]} />
+      {rest.length > 0 && <div className={`gal ${rest.length >= 4 ? "g4" : "g3"}`}>{rest.slice(0, rest.length >= 4 ? 4 : 3).map((p) => <Fig key={p.id} photo={p} size={480} text={caps[p.id]} />)}</div>}
       <ul className="caps">
-        {caps.slice(0, 4).map((c) => <li key={c.key}><b>{c.day}</b>{c.label ? ` · ${c.label}` : c.place ? ` i ${c.place}` : ""}</li>)}
-        {caps.length > 4 && <li>och {caps.length - 4} dagar till</li>}
+        {days.slice(0, 4).map((c) => <li key={c.key}><b>{c.day}</b>{c.label ? ` · ${c.label}` : c.place ? ` i ${c.place}` : ""}</li>)}
+        {days.length > 4 && <li>och {days.length - 4} dagar till</li>}
       </ul>
     </>
   );
 }
 
-export function buildCards(lib: Library, stats: YearStats, everything: Pick[], topics: Topic[] = [], moments: Moment[] = []): Card[] {
+export function buildCards(lib: Library, stats: YearStats, picks: Pick[], topics: Topic[] = [], caps: Captions = {}): Card[] {
   const cards: Card[] = [];
   const topicOf = new Map(topics.flatMap((t) => t.moments.map((id) => [id, t] as const)));
-  // Ögonblick i stilla kapitel syns bara där, inte i årets höjdpunkter och statistik.
-  const quietIds = new Set(topics.filter((t) => t.quiet).flatMap((t) => t.moments));
-  const picks = everything.filter((p) => !quietIds.has(p.m.id));
+  const everything = picks;
   const all = picks.flatMap((p) => p.photos);
   const byScore = [...picks].sort((a, b) => b.m.score - a.m.score);
 
@@ -107,7 +115,7 @@ export function buildCards(lib: Library, stats: YearStats, everything: Pick[], t
     });
   }
 
-  // Kapitel i tidsordning: ett per ämne, och ett per månad för det som inte hör till något ämne.
+  // Slides i tidsordning: en per egen slide, och en per månad för det som inte hör till någon.
   const chapters: { start: number; card: Card }[] = [];
   for (const t of topics) {
     const inIt = everything.filter((p) => topicOf.get(p.m.id) === t);
@@ -118,11 +126,10 @@ export function buildCards(lib: Library, stats: YearStats, everything: Pick[], t
       card: {
         key: `topic-${t.id}`,
         kicker: fmtRange(first, last),
-        quiet: t.quiet,
         body: (
           <>
-            <h2 className="chapter-title">{t.title || "Ett kapitel"}</h2>
-            {chapter(inIt, t.quiet)}
+            <h2 className="chapter-title">{t.title || "Namnlös"}</h2>
+            {chapter(inIt, caps)}
           </>
         ),
       },
@@ -133,28 +140,23 @@ export function buildCards(lib: Library, stats: YearStats, everything: Pick[], t
     if (!inMonth.length) continue;
     chapters.push({
       start: inMonth[0].m.start.getTime(),
-      card: { key: `month-${mo}`, kicker: capitalize(MONTHS[mo]), body: chapter(inMonth, false) },
+      card: { key: `month-${mo}`, kicker: capitalize(MONTHS[mo]), body: chapter(inMonth, caps) },
     });
   }
   chapters.sort((a, b) => a.start - b.start).forEach((c) => cards.push(c.card));
 
   // Personerna du var med, med deras bilder.
-  const quietPhotos = new Set(moments.filter((m) => quietIds.has(m.id)).flatMap((m) => m.photos.map((p) => p.id)));
-  const mostlyQuiet = (name: string) => {
-    const theirs = lib.photos.filter((p) => p.people.includes(name));
-    return theirs.filter((p) => quietPhotos.has(p.id)).length / Math.max(1, theirs.length) >= 0.5;
-  };
-  const people = stats.people.filter(([n]) => !mostlyQuiet(n)).slice(0, 3);
+  const people = stats.people.slice(0, 3);
   if (people.length) {
     const [name] = people[0];
-    const theirs = [...all.filter((p) => p.people.includes(name)), ...lib.photos.filter((p) => !p.video && !quietPhotos.has(p.id) && p.people.includes(name)).sort((a, b) => b.score - a.score)];
+    const theirs = [...all.filter((p) => p.people.includes(name)), ...lib.photos.filter((p) => !p.video && p.people.includes(name)).sort((a, b) => b.score - a.score)];
     const unique = [...new Map(theirs.map((p) => [p.id, p])).values()].slice(0, 4);
     cards.push({
       key: "people",
       kicker: "Med dig i år",
       body: (
         <>
-          <div className="gal g2">{unique.map((p) => <Media key={p.id} photo={p} size={480} />)}</div>
+          <div className="gal g2">{unique.map((p) => <Fig key={p.id} photo={p} size={480} text={caps[p.id]} />)}</div>
           <h2>{name} var med på flest bilder</h2>
           {people.length > 1 && <p className="sub">Tätt följd av {people.slice(1).map(([n]) => n).join(" och ")}.</p>}
         </>
@@ -170,7 +172,7 @@ export function buildCards(lib: Library, stats: YearStats, everything: Pick[], t
       kicker: "Längst bort",
       body: (
         <>
-          <Media photo={far.photos[0]} size={720} className="hero" />
+          <Fig photo={far.photos[0]} size={720} className="hero" text={caps[far.photos[0].id]} />
           <h2>{nf(far.m.km)} km hemifrån</h2>
           <p className="sub">{fmtLong(far.m.start)}{far.m.place ? ` i ${far.m.place}` : ""}, {far.m.photos.length} bilder.</p>
         </>
@@ -178,15 +180,14 @@ export function buildCards(lib: Library, stats: YearStats, everything: Pick[], t
     });
   }
 
-  // All statistik samlad på ett kort. En dag i ett stilla kapitel kallas inte "bästa dagen".
-  const quietDays = new Set(moments.filter((m) => quietIds.has(m.id)).map((m) => dayKey(m.start)));
+  // All statistik samlad på ett kort.
   const th = argmax(stats.hours);
   const tm = argmax(stats.months);
   const facts: [string, string][] = [
     ["Bilder och videor", nf(stats.total)],
     ["Dagar med bilder", `${stats.activeDays} av ${isLeap(lib.year) ? 366 : 365}`],
     ["Mest fotade månad", capitalize(MONTHS[tm])],
-    ...(stats.bestDay && !quietDays.has(stats.bestDay.key)
+    ...(stats.bestDay
       ? [["Bästa dagen", `${fmtDay(fromDayKey(stats.bestDay.key))}, ${stats.bestDay.count} st`] as [string, string]]
       : []),
     ["Längsta streak", `${stats.streak.days} dagar`],
@@ -214,6 +215,7 @@ export function buildCards(lib: Library, stats: YearStats, everything: Pick[], t
         <div className="gal g4">{spread(all, 16).map((p) => <Thumb key={p.id} photo={p} size={240} />)}</div>
         <h2>Det var ditt {lib.year}</h2>
         <p className="sub">{everything.flatMap((p) => p.photos).length} bilder från {everything.length} ögonblick.</p>
+        <AlbumButton year={lib.year} photos={everything.flatMap((p) => p.photos)} />
       </>
     ),
   });
@@ -222,7 +224,7 @@ export function buildCards(lib: Library, stats: YearStats, everything: Pick[], t
 
 export function Wrapped({ lib, stats, moments, sel, go }: Props) {
   const picks = useMemo<Pick[]>(() => includedMoments(sel, moments).map((m) => ({ m, photos: chosenPhotos(sel, m).photos })), [sel, moments]);
-  const cards = useMemo(() => buildCards(lib, stats, picks, sel.topics, moments), [lib, stats, picks, sel.topics, moments]);
+  const cards = useMemo(() => buildCards(lib, stats, picks, sel.topics, sel.captions), [lib, stats, picks, sel.topics, sel.captions]);
   const track = useRef<HTMLDivElement>(null);
   const [idx, setIdx] = useState(0);
   const [seen, setSeen] = useState(() => new Set([0]));
@@ -265,11 +267,9 @@ export function Wrapped({ lib, stats, moments, sel, go }: Props) {
         to(idx + (e.clientX > innerWidth / 3 ? 1 : -1));
       }}>
         {cards.map((c, i) => {
-          // Färgerna roterar bara bland de vanliga korten, så att stilla kapitel inte rubbar ordningen.
-          const loud = cards.slice(0, i).filter((x) => !x.quiet).length;
-          const [bg, ink, ac] = c.quiet ? QUIET : PAL[loud % PAL.length];
+          const [bg, ink, ac] = PAL[i % PAL.length];
           return (
-            <article key={c.key} className={`card ${c.quiet ? "quiet" : ""} ${seen.has(i) ? "seen" : ""}`} style={{ ["--cb" as string]: bg, ["--ci" as string]: ink, ["--ca" as string]: ac }}>
+            <article key={c.key} className={`card ${seen.has(i) ? "seen" : ""}`} style={{ ["--cb" as string]: bg, ["--ci" as string]: ink, ["--ca" as string]: ac }}>
               <div className="in">
                 <p className="k">{c.kicker}</p>
                 {Math.abs(i - idx) <= 2 ? c.body : null}

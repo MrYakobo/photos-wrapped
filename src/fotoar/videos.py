@@ -2,6 +2,7 @@
 
 Ligger originalet på Macen används det direkt. Annars hämtas videon från iCloud
 via PhotoKit (osxphotos) första gången den behövs och sparas i ~/.fotoar/video.
+Lämnar iCloud inte ut filen hämtas strömmen som Bilder spelar i stället (se stream.py).
 Första hämtningen gör att macOS frågar om Terminal får komma åt Bilder.
 """
 from __future__ import annotations
@@ -14,6 +15,7 @@ import threading
 from collections import defaultdict
 from typing import Optional
 
+from . import stream
 from .library import Photo
 
 
@@ -35,7 +37,7 @@ class Videos:
         if local:
             return local
         hits = glob.glob(os.path.join(self.dir, f"{glob.escape(photo.id)}.*"))
-        return next((h for h in hits if not h.endswith(".part")), None)
+        return next((h for h in hits if not h.endswith((".part", ".frag.mp4"))), None)
 
     def get(self, photo: Photo) -> str:
         """Sökväg till en spelbar fil. Hämtar från iCloud om det behövs (kan ta en stund)."""
@@ -75,6 +77,7 @@ class Videos:
 
     def _download(self, photo: Photo) -> str:
         lib = self._library()
+        os.makedirs(self.dir, exist_ok=True)  # cachen kan ha städats bort medan servern körs
         tmp = tempfile.mkdtemp(prefix="fotoar-", dir=self.dir)
         try:
             asset = lib.fetch_uuid(photo.id)
@@ -88,6 +91,13 @@ class Videos:
         except VideoError:
             raise
         except Exception as e:  # PhotoKit kastar många olika fel, t.ex. vid nätverksproblem
+            if "Could not get video for asset" in str(e):
+                # iCloud lämnar inte ut filen (CloudPhotoLibraryErrorDomain 1005). Strömmen som
+                # Bilder spelar går ändå att hämta; den blir 1080p i stället för originalet.
+                try:
+                    return stream.download(photo.id, os.path.join(self.dir, photo.id))
+                except Exception as e2:
+                    raise VideoError(f"iCloud lämnar inte ut den här videon, och strömmen gick inte heller att hämta ({e2}).") from e2
             raise VideoError(f"Kunde inte hämta videon från iCloud ({e})") from e
         finally:
             shutil.rmtree(tmp, ignore_errors=True)

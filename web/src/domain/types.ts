@@ -16,6 +16,8 @@ export interface RawPhoto {
   activities?: string[];
   venues?: string[];
   water?: string[];
+  caption?: string; // bildtexten i Photos
+  shared_only?: boolean; // bara i "Delat med dig": går inte att öppna, ge bildtext eller lägga i album i Photos
 }
 
 export interface RawLibrary {
@@ -68,12 +70,11 @@ export interface Event extends Moment {
   days: number; // antal kalenderdagar
 }
 
-/** Ett ämne: ögonblick som hör ihop, t.ex. en resa eller en svår tid. Blir ett eget kapitel i Wrapped. */
+/** En egen slide: händelser som hör ihop, t.ex. en resa. Blir en egen slide i Wrapped i stället för månadens. */
 export interface Topic {
   id: string;
   title: string;
-  moments: string[]; // ögonblickens id, ett ögonblick hör till högst ett ämne
-  quiet: boolean; // stilla kapitel: lugn ton, ingen statistik, med i resten av Wrapped bara här
+  moments: string[]; // händelsernas id, en händelse hör till högst en slide
 }
 
 /** Användarens urval: vilka ögonblick som är med, valda bilder i varje, och ämnen. */
@@ -81,5 +82,6 @@ export interface Selection {
   version: 1;
   moments: Record<string, string[]>;
   topics?: Topic[];
-  dismissed?: string[]; // förslag på ämnen som användaren tackat nej till
+  dismissed?: string[]; // förslag på slides som användaren tackat nej till
+  captions?: Record<string, string>; // egen text per bild (bildens id), visas i Wrapped
 }

@@ -22,21 +22,44 @@ from urllib.parse import parse_qs, urlparse
 from .library import Library
 from .store import SelectionStore
 from .thumbs import Thumbs
+from .albums import AlbumError, Albums
+from .captions import CaptionError, Captions
+from .reveal import RevealError, reveal
 from .videos import VideoError, Videos
 
 WEB = os.path.join(os.path.dirname(__file__), "web")
+SHARED_ONLY = (
+    "Den här bilden finns bara i Delat med dig. Spara den i ditt bibliotek i Bilder först "
+    "(högerklicka på den › Spara i biblioteket), så går det."
+)
 ALLOWED_HOSTS = ("localhost", "127.0.0.1")
 
 
 class App:
-    def __init__(self, lib: Library, thumbs: Thumbs, store: SelectionStore, videos: Optional[Videos] = None, web_dir: str = WEB):
+    def __init__(self, lib: Library, thumbs: Thumbs, store: SelectionStore, videos: Optional[Videos] = None,
+                 web_dir: str = WEB, captions: Optional[Captions] = None, albums: Optional[Albums] = None):
         self.lib = lib
         self.photos = lib.by_id()
         self.thumbs = thumbs
         self.videos = videos
         self.store = store
         self.web = os.path.realpath(web_dir)
-        self.library_json = json.dumps(lib.to_json(), ensure_ascii=False).encode()
+        self.captions = captions or Captions(demo=True)
+        self.albums = albums or Albums(None, demo=True)
+        self._library_json: Optional[bytes] = None
+
+    @property
+    def library_json(self) -> bytes:
+        # Görs om när en bildtext ändrats, så att en omladdning visar den nya texten.
+        if self._library_json is None:
+            self._library_json = json.dumps(self.lib.to_json(), ensure_ascii=False).encode()
+        return self._library_json
+
+    def set_caption(self, pid: str, text: str) -> None:
+        photo = self.photos[pid]
+        self.captions.write(pid, text)
+        photo.caption = text
+        self._library_json = None
 
 
 def make_handler(app: App):
@@ -93,6 +116,21 @@ def make_handler(app: App):
 
         def do_POST(self):
             path = urlparse(self.path).path
+            if self._host_ok() and path.startswith("/api/caption/"):
+                return self._caption(path[len("/api/caption/"):])
+            if self._host_ok() and path == "/api/album":
+                return self._album()
+            if self._host_ok() and path.startswith("/api/reveal/"):
+                pid = path[len("/api/reveal/"):]
+                if pid not in app.photos:
+                    return self._send(404, b"Not found", "text/plain")
+                if app.photos[pid].shared_only:
+                    return self._json(409, {"error": SHARED_ONLY})
+                try:
+                    reveal(pid, demo=app.lib.source == "demo")
+                except RevealError as e:
+                    return self._json(503, {"error": str(e)})
+                return self._json(200, {"ok": True})
             if not self._host_ok() or not path.startswith("/api/video/"):
                 return self._send(404, b"Not found", "text/plain")
             photo = app.photos.get(path[len("/api/video/"):])
@@ -100,6 +138,52 @@ def make_handler(app: App):
                 return self._send(404, b"Not found", "text/plain")
             app.videos.prefetch(photo)
             self._json(202, {"ok": True})
+
+        def _caption(self, pid: str):
+            """Skriver bildtexten till Photos. Svarar när Photos har sparat den."""
+            if pid not in app.photos:
+                return self._send(404, b"Not found", "text/plain")
+            if "application/json" not in (self.headers.get("Content-Type") or ""):
+                return self._send(415, b"JSON only", "text/plain")
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > 10_000:
+                return self._send(413, b"Too large", "text/plain")
+            try:
+                text = json.loads(self.rfile.read(n)).get("text")
+            except (ValueError, AttributeError):
+                text = None
+            if not isinstance(text, str) or len(text) > 200:
+                return self._json(400, {"error": "felaktig text"})
+            if app.photos[pid].shared_only:
+                return self._json(409, {"error": SHARED_ONLY})
+            try:
+                app.set_caption(pid, text.strip())
+            except CaptionError as e:
+                return self._json(503, {"error": str(e)})
+            self._json(200, {"ok": True, "text": app.photos[pid].caption})
+
+        def _album(self):
+            """Gör ett album i Photos av de valda bilderna. Svarar när albumet är klart."""
+            if "application/json" not in (self.headers.get("Content-Type") or ""):
+                return self._send(415, b"JSON only", "text/plain")
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > 500_000:
+                return self._send(413, b"Too large", "text/plain")
+            try:
+                body = json.loads(self.rfile.read(n))
+                name, ids = body.get("name"), body.get("ids")
+            except (ValueError, AttributeError):
+                name = ids = None
+            if (not isinstance(name, str) or not name.strip() or len(name) > 100 or not isinstance(ids, list)
+                    or len(ids) > 5000 or not all(isinstance(i, str) and i in app.photos for i in ids)):
+                return self._json(400, {"error": "felaktigt album"})
+            skipped = sum(1 for i in ids if app.photos[i].shared_only)
+            ids = [i for i in ids if not app.photos[i].shared_only]
+            try:
+                count = app.albums.save(name.strip(), ids)
+            except AlbumError as e:
+                return self._json(503, {"error": str(e)})
+            self._json(200, {"ok": True, "name": name.strip(), "count": count, "skipped": skipped})
 
         def _video(self, pid: str):
             photo = app.photos.get(pid)

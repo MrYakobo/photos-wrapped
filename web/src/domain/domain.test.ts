@@ -77,6 +77,19 @@ describe("urval", () => {
     expect(s.moments).toEqual({ a: ["c"] });
   });
 
+  it("sparar och tar bort text till bilder", () => {
+    let s = selectionReducer(emptySelection(), { type: "setCaption", photoId: "b", text: "Mormor fyller 90" });
+    expect(s.captions).toEqual({ b: "Mormor fyller 90" });
+    s = selectionReducer(s, { type: "setCaption", photoId: "b", text: "  " });
+    expect(s.captions).toEqual({});
+  });
+
+  it("tar bildtexterna från Photos när urvalet läses in", () => {
+    const withCaption = moments.map((m, i) => (i ? m : { ...m, photos: m.photos.map((p) => (p.id === "b" ? { ...p, caption: "Från Bilder" } : p)) }));
+    const s = reconcile({ version: 1, moments: {}, captions: { b: "Gammal", c: "Bara här" } }, withCaption);
+    expect(s.captions).toEqual({ b: "Från Bilder", c: "Bara här" });
+  });
+
   it("fyller i bästa bilden för valda händelser utan bilder", () => {
     expect(reconcile(emptySelection(["a"]), moments).moments).toEqual({ a: [moments[0].best.id] });
   });
@@ -89,14 +102,14 @@ describe("urval", () => {
 
   it("håller ihop ämnen: ett ögonblick i högst ett ämne, tomma ämnen försvinner", () => {
     let s = emptySelection(["a"]);
-    s = selectionReducer(s, { type: "addTopic", topic: { id: "t1", title: "Resa", moments: ["a", "d"], quiet: false } });
-    s = selectionReducer(s, { type: "addTopic", topic: { id: "t2", title: "Curt", moments: ["d"], quiet: true } });
+    s = selectionReducer(s, { type: "addTopic", topic: { id: "t1", title: "Resa", moments: ["a", "d"] } });
+    s = selectionReducer(s, { type: "addTopic", topic: { id: "t2", title: "Curt", moments: ["d"] } });
     expect(s.topics?.map((x) => [x.id, x.moments])).toEqual([["t1", ["a"]], ["t2", ["d"]]]);
     s = selectionReducer(s, { type: "setMomentTopic", momentId: "d", topicId: null });
     expect(s.topics?.map((x) => x.id)).toEqual(["t1"]);
     // Ämnen följer med när ögonblick slagits ihop.
-    const r = reconcile({ ...s, topics: [{ id: "t1", title: "Resa", moments: ["b", "a"], quiet: false }] }, moments);
-    expect(r.topics).toEqual([{ id: "t1", title: "Resa", moments: ["a"], quiet: false }]);
+    const r = reconcile({ ...s, topics: [{ id: "t1", title: "Resa", moments: ["b", "a"] }] }, moments);
+    expect(r.topics).toEqual([{ id: "t1", title: "Resa", moments: ["a"] }]);
   });
 
   it("rensar bort sådant som inte finns längre", () => {
@@ -142,6 +155,19 @@ describe("händelser och kapitel", () => {
     const vardag = jan.find((e) => e.everyday)!;
     expect(vardag.id).toBe("vardag:2026-01");
     expect(vardag.photos.length).toBe(14);
+  });
+
+  it("delar inte en dag för en kort avstickare någon annanstans", () => {
+    const at = (id: string, t: string, place: string, lat: number, lon: number) => photo(id, t, { place, lat, lon });
+    const day = [
+      ...["10", "11", "12", "13", "14"].map((h) => at(`t${h}`, `2026-03-14T${h}:00`, "Trelleborg", 55.38, 13.13)),
+      at("v", "2026-03-14T15:42", "Väröbacka", 57.24, 12.18), // en video från någon annan
+      ...["16", "17", "18"].map((h) => at(`u${h}`, `2026-03-14T${h}:00`, "Trelleborg", 55.38, 13.13)),
+    ];
+    const lib2 = hydrate({ year: 2026, source: "demo", screenshots: 0, photos: [...raw, ...day] });
+    const evs = buildEvents(buildMoments(lib2.photos, lib2.home)).filter((e) => e.place === "Trelleborg");
+    expect(evs.length).toBe(1);
+    expect(evs[0].photos.map((p) => p.id)).not.toContain("v");
   });
 
   it("flyttar valet från ett gammalt ögonblick till händelsen som innehåller det", () => {

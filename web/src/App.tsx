@@ -31,7 +31,8 @@ export function App() {
   return (
     <>
       {lib.source === "demo" && <p className="demo-flag">Exempeldata</p>}
-      {route.view === "overview" && <Overview lib={lib} events={events} sel={sel} act={act} go={go} open={route.open} save={save} undo={undo} undoLabel={undoLabel} />}
+      {route.view !== "wrapped" && <Overview lib={lib} events={events} sel={sel} act={act} go={go} open={route.view === "overview" ? route.open : undefined}
+        tab={route.view === "chosen" ? "chosen" : "events"} save={save} undo={undo} undoLabel={undoLabel} />}
       {route.view === "wrapped" && <Wrapped lib={lib} stats={stats} moments={events} sel={sel} go={go} />}
     </>
   );

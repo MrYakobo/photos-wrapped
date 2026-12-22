@@ -66,6 +66,16 @@ export function buildEvents(moments: Moment[]): Event[] {
     if (sameDay || trip) run.push(m);
     else runs.push([m]);
   }
+  // En kort avstickare (högst tre bilder) någon annanstans ska inte dela dagen, t.ex. en video
+  // som någon annan skickat med sin egen plats. Är det samma dag och samma ort före och efter
+  // slås delarna ihop, och avstickaren blir kvar för sig själv.
+  for (let i = 1; i < runs.length - 1; i++) {
+    const [before, odd, after] = [runs[i - 1], runs[i], runs[i + 1]];
+    const a = before[before.length - 1], b = after[0];
+    if (odd.flatMap((m) => m.photos).length <= 3 && dayKey(a.start) === dayKey(b.start) && near(a, b) && !odd.every((m) => near(a, m))) {
+      runs.splice(i - 1, 3, [...before, ...after], odd);
+    }
+  }
 
   const events: Event[] = [];
   const everyday = new Map<number, Moment[]>();

@@ -56,6 +56,7 @@ def load_demo(year: int, seed: int = 7) -> Library:
                         activities=act,
                         venues=["Almedalen"] if place == "Visby" and has_loc else [],
                         water=["Baltic Sea"] if place == "Visby" else [],
+                        caption="Hela gänget på stranden" if place == "Visby" and rnd.random() < 0.05 else "",
                     ))
         day += dt.timedelta(days=1)
     photos.sort(key=lambda p: p.t)

@@ -49,7 +49,7 @@ export function useSelection(moments: Event[] | null) {
   selRef.current = sel;
 
   const act = useCallback((a: SelectionAction) => {
-    const key = a.type === "renameTopic" ? `rename:${a.id}` : `${a.type}:${Math.random()}`;
+    const key = a.type === "renameTopic" ? `rename:${a.id}` : a.type === "setCaption" ? `caption:${a.photoId}` : `${a.type}:${Math.random()}`;
     const last = history.current[history.current.length - 1];
     if (!last || last.key !== key) {
       history.current = [...history.current.slice(-49), { sel: selRef.current, what: describe(a), key }];
@@ -77,7 +77,7 @@ function describe(a: SelectionAction): string {
     case "addTopic": return a.topic.moments.length > 1 ? `${a.topic.moments.length} händelser i slide` : "ny slide";
     case "dismissSuggestion": return "nej tack";
     case "renameTopic": return "namnbytet";
-    case "setQuiet": return "stilla";
+    case "setCaption": return "texten";
     case "removeTopic": return "upplöst slide";
     case "setMomentTopic": return a.topicId ? "flytt till slide" : "flytt till månaden";
     default: return "ändringen";

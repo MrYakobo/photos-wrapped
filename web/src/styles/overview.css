@@ -5,7 +5,7 @@
 .bar { display: flex; align-items: center; gap: 8px 16px; padding: max(8px, env(safe-area-inset-top)) 16px 8px; border-bottom: 1px solid var(--line); }
 .brand { margin: 0; font: 800 16px var(--head); white-space: nowrap; }
 .brand span { color: var(--ac); }
-.tally { margin: 0 0 0 auto; line-height: 1.15; white-space: nowrap; font-size: 14px; }
+.tally { margin: 0; line-height: 1.15; white-space: nowrap; font-size: 14px; }
 .tally b { font: 800 17px var(--head); margin-right: 3px; }
 .tally small { display: block; color: var(--mute); font-size: 12px; }
 
@@ -27,7 +27,7 @@
 
 .ws-body { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
 .ws-list { overflow-y: auto; padding: 18px 18px calc(40px + var(--safe-b)); overscroll-behavior: contain; }
-.ws-panel { overflow-y: auto; overscroll-behavior: contain; background: var(--bg); }
+.ws-panel { overflow-y: auto; overscroll-behavior: contain; overflow-anchor: none; background: var(--bg); }
 
 @media (min-width: 900px) {
   .ws-body { grid-template-columns: minmax(0, 1fr) minmax(380px, 46%); }
@@ -46,7 +46,7 @@
 
 
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
-.tile { position: relative; scroll-margin: 12px; }
+.tile { position: relative; scroll-margin: 12px; user-select: none; -webkit-user-select: none; }
 .tile .pick { position: relative; display: block; width: 100%; aspect-ratio: 1; padding: 0; border: 0; border-radius: 12px; overflow: hidden; cursor: pointer; background: var(--line); }
 .tile .pick img { opacity: .45; filter: grayscale(.7); transition: opacity .15s, filter .15s; }
 .tile.on .pick img, .tile.cur .pick img { opacity: 1; filter: none; }
@@ -92,9 +92,10 @@
 .strip .is-video::after { content: ""; position: absolute; right: 4px; bottom: 4px; border-style: solid; border-width: 5px 0 5px 8px; border-color: transparent transparent transparent #fff; filter: drop-shadow(0 0 2px rgba(0,0,0,.8)); }
 
 /* Videospelaren. */
-.player { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 56px 16px 24px; background: rgba(0,0,0,.88); }
-.player-in { position: relative; display: grid; place-items: center; width: 100%; height: 100%; }
-.player video { max-width: 100%; max-height: 100%; border-radius: 10px; background: #000; }
+.player { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 56px 16px; background: rgba(0,0,0,.88); }
+.player-in { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-width: 0; min-height: 0; }
+/* Videon får plats i rutan åt båda hållen och ligger mitt i, oavsett om den är stående eller liggande. */
+.player video { display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px; background: #000; }
 .player-msg { margin: 0; max-width: 420px; text-align: center; color: #fff; }
 .player-msg.wait { position: absolute; bottom: 12px; left: 0; right: 0; margin: 0 auto; padding: 6px 14px; width: fit-content; border-radius: 99px; background: rgba(0,0,0,.6); font-size: 14px; }
 .player-close { position: absolute; top: max(10px, env(safe-area-inset-top)); right: 12px; background: rgba(255,255,255,.15); color: #fff; }
@@ -105,7 +106,6 @@
 /* Kapitel: en hopfälld rad med en hög av omslag, som fälls ut till sina händelser. */
 .ch { margin: 0 0 10px; border-radius: 14px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); scroll-margin-top: 10px; }
 .ch.own { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ac) 55%, var(--line)); }
-.ch.quiet { background: color-mix(in srgb, #22252b 70%, var(--card)); box-shadow: inset 0 0 0 2px #3a3f48; }
 .ch-head { width: 100%; display: flex; align-items: center; gap: 14px; padding: 10px 14px 10px 12px; border: 0; background: none; text-align: left; cursor: pointer; border-radius: 14px; }
 .stack { position: relative; flex: none; width: 72px; height: 60px; }
 .stack .thumb { position: absolute; width: 52px; height: 52px; border-radius: 9px; box-shadow: 0 0 0 2px var(--card), 0 2px 8px rgba(0,0,0,.25); }
@@ -125,10 +125,6 @@
 .ch-name span { font-size: 13px; color: var(--mute); }
 .ch-name input { flex: 1; min-height: 40px; padding: 6px 12px; border: 2px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: 700 16px var(--body); }
 .ch-name input:focus { border-color: var(--ac); outline: none; }
-.ch-quiet { display: flex; align-items: flex-start; gap: 8px; flex: 1 1 260px; cursor: pointer; }
-.ch-quiet input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--on); }
-.ch-quiet span { display: grid; line-height: 1.3; }
-.ch-quiet small { color: var(--mute); font-size: 13px; }
 .ch-btns { display: flex; align-items: center; gap: 14px; }
 
 /* Förslag på kapitel, inuti en månad. */
@@ -159,3 +155,110 @@
 .chip .tick { font-weight: 800; }
 .chip.on { background: var(--on); color: #fff; }
 .chip.on small { color: rgba(255,255,255,.8); }
+
+/* Egen text under en vald bild. */
+.phc { display: grid; gap: 6px; align-content: start; }
+.caption { width: 100%; min-height: 36px; padding: 6px 10px; border: 2px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--ink); font: 500 14px var(--body); }
+.caption:focus { border-color: var(--on); outline: none; }
+.caption::placeholder { color: var(--mute); }
+
+/* Kortkommandon. */
+kbd { display: inline-block; min-width: 1.6em; margin: 0 2px; padding: 1px 6px; border-radius: 6px; background: var(--line); color: var(--ink); font: 700 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; box-shadow: inset 0 -2px 0 rgba(0,0,0,.25); }
+.keys-tip { font-size: 13px; }
+.keys-tip .link { display: block; margin: 6px auto 0; }
+.keyhelp { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; background: rgba(0,0,0,.6); }
+.keyhelp-in { width: min(460px, 100%); max-height: 100%; overflow: auto; padding: 22px 24px; border-radius: 16px; background: var(--card); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.keyhelp h2 { margin: 0 0 14px; font: 800 22px var(--head); }
+.keyhelp h3 { margin: 0 0 8px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ac); }
+.keyhelp dl { display: grid; gap: 7px; margin: 0 0 16px; }
+.keyhelp dl > div { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 12px; }
+.keyhelp dt { white-space: nowrap; }
+.keyhelp dd { margin: 0; font-size: 14px; }
+
+/* Tangentbordsmarkören bland bilderna; i listan dämpas den öppna händelsens ram så länge. */
+.phc { scroll-margin: 90px 0 16px; }
+.phc.at .ph { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--ac); overflow: visible; }
+.phc.at .ph-pick, .phc.at .ph .thumb { border-radius: 12px; overflow: hidden; }
+.kb-photos .tile.cur .pick { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px color-mix(in srgb, var(--ac) 45%, transparent); }
+
+/* Målet: bilder av målet och tid kvar, med två tunna staplar. */
+.budget-set { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+.clock { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+.budget { margin-left: auto; display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.budget-main { display: grid; gap: 3px; min-width: 170px; padding: 2px 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; font-size: 13px; line-height: 1.15; }
+.budget-row { display: flex; align-items: baseline; gap: 2px; white-space: nowrap; }
+.budget-row b { font: 800 16px var(--head); }
+.budget-time { margin-left: auto; padding-left: 12px; font: 700 16px ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+.budget-bars { display: grid; gap: 2px; }
+.budget-bars i { display: block; height: 3px; border-radius: 2px; transform-origin: left; transition: transform .4s; }
+.budget-bars .p { background: var(--on); }
+.budget-bars .t { background: var(--mute); opacity: .7; }
+.budget small { font-size: 11px; font-weight: 700; color: var(--mute); }
+.budget.ahead small, .budget.done small { color: #3ccf7a; }
+.budget.behind small { color: var(--ac); }
+.budget.over { box-shadow: inset 0 0 0 2px var(--ac); }
+.budget.over small, .budget.over .budget-time { color: var(--ac); }
+.budget-play { width: 36px; height: 36px; }
+.budget-play svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
+.budget-play svg .fill { fill: currentColor; stroke: none; }
+.budget-form .budget-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 10px; }
+.budget-form label { display: grid; gap: 4px; font-size: 13px; color: var(--mute); }
+.budget-form input { min-height: 44px; padding: 6px 12px; border: 2px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: 800 20px var(--head); }
+.budget-form input:focus { border-color: var(--on); outline: none; }
+.budget-pace { margin: 0 0 16px; font-size: 14px; color: var(--mute); }
+.budget-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+@media (max-width: 760px) { .budget-main { min-width: 130px; } .budget small { display: none; } }
+.cap-status { margin-top: -2px; font-size: 12px; color: var(--mute); }
+.cap-status.saved { color: #3ccf7a; }
+.cap-status.error { color: var(--ac); }
+.cap-status.local { color: var(--mute); }
+
+/* Bilden man hoppade till från remsan. */
+.phc.flash .ph { animation: flash 1.2s ease-out; }
+@keyframes flash { 0%, 30% { box-shadow: 0 0 0 3px var(--bg), 0 0 0 7px var(--on); } 100% { box-shadow: 0 0 0 3px var(--bg), 0 0 0 7px transparent; } }
+
+/* Högerklicksmenyn för en bild, och en kort notis i panelen. */
+.ctx { position: fixed; z-index: 80; display: grid; min-width: 190px; padding: 5px; border-radius: 10px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgba(0,0,0,.45); }
+.ctx button { padding: 8px 12px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: 500 14px var(--body); text-align: left; cursor: pointer; }
+.ctx button:hover, .ctx button:focus-visible { background: var(--on); color: #fff; outline: none; }
+.notice { position: fixed; left: 50%; bottom: 20px; z-index: 75; transform: translateX(-50%); max-width: min(520px, 90vw); margin: 0; padding: 10px 16px; border-radius: 12px; background: var(--card); box-shadow: 0 0 0 1px var(--line), 0 10px 30px rgba(0,0,0,.4); font-size: 14px; cursor: pointer; }
+
+/* Flödet i högerspalten: händelserna efter varandra, med en tydlig skarv. */
+.feed-ev + .feed-ev { border-top: 6px solid var(--line); }
+.feed-ev:not(.is-cur) .mp-head h2 { opacity: .85; }
+
+/* Flikarna i toppraden: händelserna eller alla valda bilder. */
+.tabs { display: flex; gap: 2px; padding: 3px; border-radius: 99px; background: var(--card); }
+.tabs button { padding: 6px 12px; border: 0; border-radius: 99px; background: none; color: var(--mute); font: 600 13px var(--body); cursor: pointer; white-space: nowrap; }
+.tabs button b { margin-left: 3px; color: inherit; }
+.tabs button[aria-current] { background: var(--ink); color: var(--bg); }
+
+/* Rutnätet med valda bilder. */
+.chosen { overflow-y: auto; padding: 20px clamp(16px, 3vw, 40px) 80px; }
+.chosen-head { display: grid; gap: 8px; max-width: 900px; margin-bottom: 18px; }
+.chosen-head h1 { margin: 0; font: 700 clamp(22px, 3vw, 28px)/1.15 var(--head); }
+.chosen-head p { margin: 0; color: var(--mute); }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 99px; background: none; color: var(--ink); font: 600 13px var(--body); cursor: pointer; }
+.seg button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--bg); }
+.chosen-ch { margin-top: 26px; }
+.chosen-ch h2 { margin: 0 0 10px; font: 700 20px var(--head); }
+.chosen-ev { margin: 0; overflow: hidden; font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
+.chosen-ev .link { color: var(--mute); font-weight: 600; text-decoration: none; }
+.chosen-ev .link:hover { color: var(--ink); text-decoration: underline; }
+.chosen-ev.more .link { opacity: .55; }
+.chosen .grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+.chosen-empty { color: var(--mute); }
+.caption.wrap { display: block; resize: none; field-sizing: content; min-height: 36px; line-height: 1.35; }
+.chosen-ch { scroll-margin-top: 12px; }
+
+/* Sökrutan överst i listan. */
+.search { position: relative; display: flex; align-items: center; gap: 10px; max-width: 640px; margin: 14px 0 4px; }
+.search svg { position: absolute; left: 12px; width: 18px; height: 18px; fill: none; stroke: var(--mute); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.search input { flex: 1; min-width: 0; height: 40px; padding: 0 12px 0 38px; border: 2px solid var(--line); border-radius: 99px; background: var(--card); color: var(--ink); font: 500 15px var(--body); }
+.search input:focus { border-color: var(--on); outline: none; }
+.search small { color: var(--mute); white-space: nowrap; }
+.search-none { color: var(--mute); }
+.chosen .album { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.chosen .album small { color: var(--mute); font-size: 13px; }
+.chosen .album-btn { border: 0; background: var(--ink); color: var(--bg); }

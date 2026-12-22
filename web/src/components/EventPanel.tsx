@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Thumb } from "./Thumb";
 import { VideoPlayer } from "./VideoPlayer";
 import { api } from "../api/client";
@@ -6,6 +6,7 @@ import { capitalize, fmtDuration, fmtLong, fmtSpan, MONTHS, nf, WEEKDAYS, weekda
 import { eventTitle } from "../domain/events";
 import { fmtRange, samePeople } from "../domain/topics";
 import type { Event, Moment, Photo, Topic } from "../domain/types";
+import { syncCaption, useCaptionStatus } from "../state/captionSync";
 import type { SelectionAction } from "../state/selection";
 
 interface Props {
@@ -23,14 +24,29 @@ interface Props {
   topics: Topic[];
   topic?: Topic;
   topicOf: Map<string, Topic>;
+  captions: Record<string, string>;
+  /** Tangentbordet styr bilderna (efter Enter i listan). leave() går tillbaka till listan. */
+  active: boolean;
+  leave: () => void;
 }
 
 const STAR = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" /></svg>;
 
 /** En öppen händelse: ta med den eller inte, lägg den i ett kapitel och välj vilka bilder som ska med. */
-export function EventPanel({ e, events, included, chosen, act, prev, next, step, close, last, topics, topic, topicOf }: Props) {
+export function EventPanel({ e, events, included, chosen, act, prev, next, step, close, last, topics, topic, topicOf, captions, active, leave }: Props) {
   const byId = new Map(e.photos.map((p) => [p.id, p]));
   const [playing, setPlaying] = useState<Photo>();
+  const [menu, setMenu] = useState<{ x: number; y: number; photo: Photo }>();
+  const [notice, setNotice] = useState<string>();
+  const openInPhotos = async (p: Photo) => {
+    setNotice("Öppnar i Bilder …");
+    const err = await api.reveal(p.id);
+    setNotice(err ?? undefined);
+  };
+  const writeCaption = (p: Photo) => {
+    if (!chosen.includes(p.id)) toggle(p.id);
+    requestAnimationFrame(() => document.getElementById(`cap-${p.id}`)?.focus({ preventScroll: true }));
+  };
   const toggle = (pid: string) => {
     // En vald video hämtas i förväg, så att den är klar när Wrapped visas.
     if (byId.get(pid)?.video && !chosen.includes(pid)) api.prefetchVideo(pid);
@@ -40,6 +56,66 @@ export function EventPanel({ e, events, included, chosen, act, prev, next, step,
   const title = eventTitle(e);
   const when = e.days > 1 ? fmtRange(e.start, e.end) : fmtLong(e.start);
   const person = e.everyday ? undefined : samePeople(e, events, new Set()).slice(0, 1)[0];
+
+  // Markören bland bilderna, i den ordning de visas.
+  const order = e.moments.flatMap((m) => m.photos);
+  const [at, setAt] = useState(order[0]?.id);
+  useEffect(() => setAt(order[0]?.id), [e.id]);
+  // Följ markören när den flyttas (inte när händelsen bara blir aktiv, t.ex. när man rullat hit).
+  const prevAt = useRef(at);
+  useEffect(() => {
+    const moved = prevAt.current !== at;
+    prevAt.current = at;
+    if (!active || !at || !moved) return;
+    // Första bilden: till händelsens början, så att rubriken och knapparna syns.
+    if (at === order[0]?.id) document.getElementById(`ev-${e.id}`)?.scrollIntoView({ block: "start" });
+    else document.getElementById(`p-${at}`)?.scrollIntoView({ block: "nearest" });
+  }, [active, at]);
+
+  // En bild i remsan med valda: rulla dit, blinka till och flytta markören dit.
+  const show = (pid: string) => {
+    setAt(pid);
+    const el = document.getElementById(`p-${pid}`);
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    el.classList.remove("flash");
+    void el.offsetWidth; // starta om animationen
+    el.classList.add("flash");
+  };
+
+  useEffect(() => {
+    if (!active) return;
+    const caption = (pid: string) => requestAnimationFrame(() => document.getElementById(`cap-${pid}`)?.focus({ preventScroll: true }));
+    const on = (ev: KeyboardEvent) => {
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      if ((ev.target as HTMLElement).closest("input, textarea, select")) return;
+      if (document.querySelector(".player, .keyhelp")) return;
+      const i = Math.max(0, order.findIndex((p) => p.id === at));
+      const p = order[i];
+      const k = ev.key;
+      if (k === "h" || k === "l") setAt(order[Math.min(order.length - 1, Math.max(0, i + (k === "l" ? 1 : -1)))].id);
+      else if (k === "j" || k === "k") setAt(below(e.id, at, k === "j") ?? at);
+      else if (k === "g") setAt(order[0].id);
+      else if (k === "G") setAt(order[order.length - 1].id);
+      else if (k === "x") toggle(p.id);
+      else if (k === " ") {
+        // Mellanslag väljer bilden och går direkt till textraden; på en vald bild väljs den bort.
+        toggle(p.id);
+        if (!chosen.includes(p.id)) caption(p.id);
+      }
+      else if (k === "i") {
+        if (!chosen.includes(p.id)) toggle(p.id);
+        caption(p.id);
+      } else if (k === "p" && p.video) setPlaying(p);
+      else if (k === "o") openInPhotos(p);
+      else if (k === "Escape") leave();
+      else return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+    };
+    addEventListener("keydown", on);
+    return () => removeEventListener("keydown", on);
+  });
 
   return (
     <div className="mp">
@@ -65,7 +141,7 @@ export function EventPanel({ e, events, included, chosen, act, prev, next, step,
         <select className="mp-topic" value={topic?.id ?? ""} aria-label="Slide i Wrapped"
           onChange={(ev) => {
             const v = ev.target.value;
-            if (v === "__new") act({ type: "addTopic", topic: { id: `egen:${e.id}`, title: "", moments: [e.id], quiet: false } });
+            if (v === "__new") act({ type: "addTopic", topic: { id: `egen:${e.id}`, title: "", moments: [e.id] } });
             else act({ type: "setMomentTopic", momentId: e.id, topicId: v || null });
           }}>
           <option value="">Slide: {capitalize(fmtMonth(e))}</option>
@@ -87,7 +163,7 @@ export function EventPanel({ e, events, included, chosen, act, prev, next, step,
           <>
             <span className="strip-n">{chosen.length} {chosen.length === 1 ? "vald" : "valda"}</span>
             {chosen.map((pid) => (
-              <button key={pid} className={byId.get(pid)?.video ? "is-video" : ""} onClick={() => toggle(pid)} aria-label="Ta bort ur urvalet">
+              <button key={pid} className={byId.get(pid)?.video ? "is-video" : ""} onClick={() => show(pid)} aria-label="Visa bilden">
                 <Thumb photo={byId.get(pid)} size={240} eager />
               </button>
             ))}
@@ -106,7 +182,13 @@ export function EventPanel({ e, events, included, chosen, act, prev, next, step,
             {m.photos.map((p) => {
               const on = chosen.includes(p.id);
               return (
-                <div key={p.id} className={`ph ${on ? "on" : ""}`}>
+                <div key={p.id} id={`p-${p.id}`} className={`phc ${active && at === p.id ? "at" : ""}`}
+                  onContextMenu={(ev) => {
+                    ev.preventDefault();
+                    setAt(p.id);
+                    setMenu({ x: ev.clientX, y: ev.clientY, photo: p });
+                  }}>
+                <div className={`ph ${on ? "on" : ""}`}>
                   <button className="ph-pick" onClick={() => toggle(p.id)} aria-pressed={on}
                     aria-label={`${p.video ? `Video, ${fmtDuration(p.dur)}` : "Bild"}. ${on ? "Vald" : "Inte vald"}`}>
                     <Thumb photo={p} size={480} />
@@ -120,17 +202,114 @@ export function EventPanel({ e, events, included, chosen, act, prev, next, step,
                     </button>
                   )}
                 </div>
+                {on && <CaptionField photo={p} text={captions[p.id] ?? ""} act={act} />}
+                </div>
               );
             })}
           </div>
         </section>
       ))}
       {playing && <VideoPlayer photo={playing} close={() => setPlaying(undefined)} />}
+      {menu && (
+        <PhotoMenu {...menu} chosen={chosen.includes(menu.photo.id)} close={() => setMenu(undefined)}
+          items={[
+            ["Öppna i Bilder", () => openInPhotos(menu.photo)],
+            [chosen.includes(menu.photo.id) ? "Välj bort" : "Välj", () => toggle(menu.photo.id)],
+            ["Skriv en rad …", () => writeCaption(menu.photo)],
+            ...(menu.photo.video ? [["Spela upp", () => setPlaying(menu.photo)] as [string, () => void]] : []),
+          ]} />
+      )}
+      {notice && <p className="notice" role="status" onClick={() => setNotice(undefined)}>{notice}</p>}
     </div>
   );
 }
 
 const fmtMonth = (e: Event) => MONTHS[e.month];
+
+/** Egen högerklicksmeny för en bild. Stängs med Esc, ett klick utanför eller när man rullar. */
+export function PhotoMenu({ x, y, items, close }: { x: number; y: number; photo: Photo; chosen: boolean; items: [string, () => void][]; close: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: x, top: y });
+  useEffect(() => {
+    // Håll menyn inom fönstret.
+    const r = ref.current?.getBoundingClientRect();
+    if (r) setPos({ left: Math.min(x, innerWidth - r.width - 8), top: Math.min(y, innerHeight - r.height - 8) });
+    ref.current?.querySelector("button")?.focus();
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        close();
+      }
+    };
+    const away = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) close();
+    };
+    addEventListener("keydown", key, true);
+    addEventListener("pointerdown", away, true);
+    addEventListener("scroll", close, true);
+    addEventListener("blur", close);
+    return () => {
+      removeEventListener("keydown", key, true);
+      removeEventListener("pointerdown", away, true);
+      removeEventListener("scroll", close, true);
+      removeEventListener("blur", close);
+    };
+  }, [x, y, close]);
+  return (
+    <div ref={ref} className="ctx" role="menu" style={pos}>
+      {items.map(([label, run]) => (
+        <button key={label} role="menuitem" onClick={() => { close(); run(); }}>{label}</button>
+      ))}
+    </div>
+  );
+}
+
+/** Egen text till en vald bild. Sparas i urvalet direkt och skrivs till bildtexten i Photos. */
+export function CaptionField({ photo, text, act, wrap = false }: { photo: Photo; text: string; act: (a: SelectionAction) => void; wrap?: boolean }) {
+  const status = useCaptionStatus(photo.id);
+  // wrap: hela texten syns, på flera rader (men Enter gör fortfarande klart, texten blir en rad).
+  const Field = (wrap ? "textarea" : "input") as "input";
+  return (
+    <>
+      <Field className={`caption ${wrap ? "wrap" : ""}`} id={`cap-${photo.id}`} value={text} maxLength={200} placeholder="Skriv en rad …" {...(wrap ? { rows: 1 } : {})}
+        aria-label="Bildtext, sparas i Bilder och visas i Wrapped"
+        onChange={(ev) => {
+          act({ type: "setCaption", photoId: photo.id, text: ev.target.value });
+          syncCaption(photo, ev.target.value, 1500);
+        }}
+        onBlur={(ev) => syncCaption(photo, ev.target.value, 0)}
+        onKeyDown={(ev) => {
+          // Esc eller Enter: klart, tillbaka till bilderna.
+          if (ev.key === "Escape" || ev.key === "Enter") {
+            ev.preventDefault();
+            ev.nativeEvent.stopImmediatePropagation();
+            ev.currentTarget.blur();
+          }
+        }} />
+      {status && (
+        <small className={`cap-status ${status.state}`} role={status.state === "error" ? "alert" : undefined}>
+          {status.state === "saving" ? "Sparar i Bilder …" : status.state === "saved" ? "✓ Sparad i Bilder"
+            : status.state === "local" ? "Sparas bara i Fotoår: bilden finns i Delat med dig, inte i ditt bibliotek." : status.message}
+        </small>
+      )}
+    </>
+  );
+}
+
+/** Bilden rakt under (eller över) i panelen, efter hur rutnätet faktiskt ligger. */
+function below(eventId: string, id: string | undefined, down: boolean): string | undefined {
+  const me = id && document.getElementById(`p-${id}`);
+  if (!me) return;
+  const r = me.getBoundingClientRect();
+  const all = [...document.querySelectorAll<HTMLElement>(`#ev-${CSS.escape(eventId)} .phc`)]
+    .map((el) => ({ el, r: el.getBoundingClientRect() }))
+    .filter((t) => (down ? t.r.top > r.top + 4 : t.r.top < r.top - 4));
+  if (!all.length) return;
+  const row = down ? Math.min(...all.map((t) => t.r.top)) : Math.max(...all.map((t) => t.r.top));
+  const best = all.filter((t) => Math.abs(t.r.top - row) < 4).sort((a, b) => Math.abs(a.r.left - r.left) - Math.abs(b.r.left - r.left))[0];
+  return best.el.id.slice(2);
+}
 
 /**
  * Andra händelser med samma person, som knappar av och på: en bockad händelse ligger på samma
@@ -144,7 +323,7 @@ function SamePerson({ e, name, others, topic, topicOf, act }: {
   const add = (ids: string[]) =>
     topic
       ? act({ type: "addTopic", topic: { ...topic, moments: ids } })
-      : act({ type: "addTopic", topic: { id: `egen:${e.id}`, title: first, moments: [e.id, ...ids], quiet: false } });
+      : act({ type: "addTopic", topic: { id: `egen:${e.id}`, title: first, moments: [e.id, ...ids] } });
   const missing = others.filter((x) => !on(x));
   return (
     <div className="same">

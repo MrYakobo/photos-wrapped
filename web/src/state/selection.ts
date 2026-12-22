@@ -3,13 +3,13 @@ import type { Moment, Photo, Selection, Topic } from "../domain/types";
 export type SelectionAction =
   | { type: "load"; selection: Selection }
   | { type: "toggleMoment"; id: string; best?: string } // best: bilden som förväljs när händelsen tas med
-  | { type: "includeMoment"; id: string }
+  | { type: "includeMoment"; id: string; best: string }
   | { type: "togglePhoto"; momentId: string; photoId: string }
   | { type: "includeMany"; items: { id: string; best: string }[] }
   | { type: "addTopic"; topic: Topic }
   | { type: "dismissSuggestion"; key: string }
   | { type: "renameTopic"; id: string; title: string }
-  | { type: "setQuiet"; id: string; quiet: boolean }
+  | { type: "setCaption"; photoId: string; text: string }
   | { type: "removeTopic"; id: string }
   | { type: "setMomentTopic"; momentId: string; topicId: string | null };
 
@@ -41,7 +41,7 @@ export function selectionReducer(state: Selection, a: SelectionAction): Selectio
       return { ...state, moments };
     }
     case "includeMoment":
-      return a.id in state.moments ? state : { ...state, moments: { ...state.moments, [a.id]: [] } };
+      return a.id in state.moments ? state : { ...state, moments: { ...state.moments, [a.id]: [a.best] } };
     case "togglePhoto": {
       const cur = state.moments[a.momentId] ?? [];
       const next = cur.includes(a.photoId) ? cur.filter((x) => x !== a.photoId) : [...cur, a.photoId];
@@ -63,8 +63,13 @@ export function selectionReducer(state: Selection, a: SelectionAction): Selectio
       return { ...state, dismissed: [...new Set([...(state.dismissed ?? []), a.key])] };
     case "renameTopic":
       return { ...state, topics: (state.topics ?? []).map((x) => (x.id === a.id ? { ...x, title: a.title } : x)) };
-    case "setQuiet":
-      return { ...state, topics: (state.topics ?? []).map((x) => (x.id === a.id ? { ...x, quiet: a.quiet } : x)) };
+    case "setCaption": {
+      const captions = { ...state.captions };
+      const text = a.text.slice(0, 200);
+      if (text.trim()) captions[a.photoId] = text;
+      else delete captions[a.photoId];
+      return { ...state, captions };
+    }
     case "removeTopic":
       return { ...state, topics: (state.topics ?? []).filter((x) => x.id !== a.id) };
     case "setMomentTopic": {
@@ -98,11 +103,14 @@ export function reconcile(sel: Selection, moments: Pick<Moment, "id" | "photos" 
   const seen = new Set<string>();
   const topics = (sel.topics ?? [])
     .map((x) => ({
-      ...x,
+      id: x.id,
+      title: x.title,
       moments: [...new Set(x.moments.map((id) => find(id)?.id).filter((id): id is string => !!id))].filter((id) => !seen.has(id) && !!seen.add(id)),
     }))
     .filter((x) => x.moments.length > 0);
-  return { version: 1, moments: out, topics, dismissed: sel.dismissed ?? [] };
+  // Bildtexterna i Photos gäller; de skrivs dit när man ändrar dem (se captionSync).
+  const fromPhotos = Object.fromEntries(moments.flatMap((m) => m.photos).filter((p) => p.caption).map((p) => [p.id, p.caption!]));
+  return { version: 1, moments: out, topics, dismissed: sel.dismissed ?? [], captions: { ...sel.captions, ...fromPhotos } };
 }
 
 /** Ämnet ögonblicket hör till, per ögonblicks-id. */
